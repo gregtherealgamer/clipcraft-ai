@@ -1,0 +1,34 @@
+# ClipCraft AI v2 — Dependencies
+# ─────────────────────────────────────────────────────────────────────────────
+# IMPORTANT: Run run.bat — it auto-installs PyTorch with CUDA for your RTX GPU
+# DO NOT run pip install -r requirements.txt directly for PyTorch
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ── AI Transcription (GPU-accelerated via CUDA) ───────────────────────────────
+faster-whisper>=1.0.0
+# PyTorch is installed by run.bat with CUDA support:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu121
+# Installing torch from this file gives CPU-only version — use run.bat instead
+
+# ── Video downloading ─────────────────────────────────────────────────────────
+yt-dlp>=2024.1.1
+
+# ── Video processing ─────────────────────────────────────────────────────────
+opencv-python>=4.8.0
+Pillow>=10.0.0
+
+# ── Data ─────────────────────────────────────────────────────────────────────
+numpy>=1.24.0
+requests>=2.31.0
+
+# ── Fallback transcription (if faster-whisper unavailable) ───────────────────
+openai-whisper>=20231117
+
+# ── WhisperX (Opus's transcription backend — word-level timestamps + diarization) ──
+# whisperx>=3.1.0
+# Note: WhisperX requires torch with CUDA. Install AFTER run.bat sets up CUDA PyTorch.
+# Install manually after first run: pip install whisperx
+# For speaker diarization (who said what), also set HUGGINGFACE_TOKEN env variable.
+
+# ── Optional speed enhancements ──────────────────────────────────────────────────
+# numpy>=1.24.0  (already in requirements)

@@ -1,0 +1,141 @@
+"""
+ClipCraft AI — Whisper Transcription Engine
+Supports 26+ languages. Runs 100% locally. No API key needed.
+"""
+
+import os
+import json
+import threading
+from pathlib import Path
+from typing import Optional, Callable
+
+SUPPORTED_LANGUAGES = {
+    "Auto Detect":  None,
+    "English":      "en",
+    "Spanish":      "es",
+    "French":       "fr",
+    "German":       "de",
+    "Portuguese":   "pt",
+    "Italian":      "it",
+    "Dutch":        "nl",
+    "Russian":      "ru",
+    "Japanese":     "ja",
+    "Korean":       "ko",
+    "Chinese":      "zh",
+    "Arabic":       "ar",
+    "Hindi":        "hi",
+    "Polish":       "pl",
+    "Turkish":      "tr",
+    "Indonesian":   "id",
+    "Vietnamese":   "vi",
+    "Swedish":      "sv",
+    "Norwegian":    "no",
+    "Danish":       "da",
+    "Finnish":      "fi",
+    "Ukrainian":    "uk",
+    "Greek":        "el",
+    "Czech":        "cs",
+    "Romanian":     "ro",
+    "Hungarian":    "hu",
+}
+
+MODELS = ["tiny", "base", "small", "medium", "large", "large-v2", "large-v3"]
+
+MODEL_INFO = {
+    "tiny":     {"size": "~75MB",  "speed": "⚡⚡⚡⚡", "accuracy": "★☆☆☆"},
+    "base":     {"size": "~145MB", "speed": "⚡⚡⚡",   "accuracy": "★★☆☆"},
+    "small":    {"size": "~465MB", "speed": "⚡⚡",     "accuracy": "★★★☆"},
+    "medium":   {"size": "~1.5GB", "speed": "⚡",       "accuracy": "★★★★"},
+    "large":    {"size": "~3GB",   "speed": "🐢",       "accuracy": "★★★★+"},
+    "large-v2": {"size": "~3GB",   "speed": "🐢",       "accuracy": "★★★★+"},
+    "large-v3": {"size": "~3GB",   "speed": "🐢",       "accuracy": "★★★★★"},
+}
+
+
+class Transcriber:
+    def __init__(self, model_size: str = "base", language: Optional[str] = None):
+        self.model_size = model_size
+        self.language   = language  # ISO 639-1 code or None for auto
+        self._model     = None
+        self._lock      = threading.Lock()
+
+    def load_model(self, progress_cb: Optional[Callable] = None) -> bool:
+        try:
+            import whisper
+            if progress_cb:
+                progress_cb(0.05, f"Loading Whisper '{self.model_size}' model...")
+            with self._lock:
+                self._model = whisper.load_model(self.model_size)
+            if progress_cb:
+                progress_cb(0.5, "Whisper model loaded ✓")
+            return True
+        except ImportError:
+            raise RuntimeError(
+                "openai-whisper not installed.\nRun: pip install openai-whisper"
+            )
+
+    def transcribe(
+        self,
+        media_path: str,
+        progress_cb: Optional[Callable] = None,
+    ) -> dict:
+        if self._model is None:
+            self.load_model(progress_cb)
+
+        if progress_cb:
+            progress_cb(0.05, "Analyzing audio...")
+
+        import whisper
+
+        kwargs = {
+            "word_timestamps": True,
+            "verbose":         False,
+        }
+        if self.language:
+            kwargs["language"] = self.language
+
+        result = self._model.transcribe(media_path, **kwargs)
+
+        segments = []
+        for seg in result.get("segments", []):
+            # Normalize word timestamps
+            words = []
+            for w in seg.get("words", []):
+                words.append({
+                    "word":  w.get("word", ""),
+                    "start": round(w.get("start", seg["start"]), 3),
+                    "end":   round(w.get("end", seg["end"]), 3),
+                    "prob":  round(w.get("probability", 1.0), 3),
+                })
+            segments.append({
+                "id":     seg["id"],
+                "start":  round(seg["start"], 2),
+                "end":    round(seg["end"], 2),
+                "text":   seg["text"].strip(),
+                "words":  words,
+                "avg_logprob": seg.get("avg_logprob", 0),
+            })
+
+        if progress_cb:
+            progress_cb(1.0, f"Transcription complete — {len(segments)} segments")
+
+        return {
+            "text":        result["text"],
+            "language":    result.get("language", self.language or "en"),
+            "segments":    segments,
+            "word_count":  len(result["text"].split()),
+            "duration":    segments[-1]["end"] if segments else 0,
+        }
+
+    def save(self, transcript: dict, path: str):
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(transcript, f, indent=2, ensure_ascii=False)
+
+    def load(self, path: str) -> dict:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+
+    def change_model(self, model_size: str):
+        self.model_size = model_size
+        with self._lock:
+            self._model = None  # Force reload on next transcription
